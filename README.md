@@ -24,6 +24,11 @@ Facet 随包分发的内置 pi skill。Facet 以子模块把本仓库挂在 `plu
 | `grilling` | 按设计树分轮追问计划、决策与想法，事实自己查，决策交给用户 | 模型可调 |
 | `code-review` | 从指定基点起沿标准与规格两轴并行评审改动 | 模型可调 |
 | `codebase-design` | 深模块（deep module）的设计词汇与加深模块的方案 | 模型可调 |
+| `improve-codebase-architecture` | 扫仓库找深模块机会，出 HTML 报告后逐项追问 | 仅手动 |
+| `domain-modeling` | 维护项目术语表 `GLOSSARY.md` 与 ADR | 模型可调 |
+| `grill-with-docs` | 追问同时把 ADR 与术语表写下来 | 仅手动 |
+| `diagnosing-bugs` | 难查的缺陷与性能回归的诊断循环 | 模型可调 |
+| `tdd` | 红-绿-重构的测试先行流程 | 模型可调 |
 | `prototype` | 一次性原型，验证状态模型、逻辑或界面观感 | 模型可调 |
 | `research` | 查一手来源，把结论写成仓库里的 Markdown | 模型可调 |
 | `retro` | 对一段编码会话做回顾 | 仅手动 |
@@ -35,6 +40,6 @@ Facet 随包分发的内置 pi skill。Facet 以子模块把本仓库挂在 `plu
 | `wizard` | 生成交互式 bash 向导，带人做人才能做的步骤 | 模型可调 |
 | `scaffold-exercises` | 生成带章节、题目、解答与讲解的练习目录 | 模型可调 |
 
-部分 skill 内部会调用同仓库的其他 skill，例如 `retro` 调 `writing-for-agents`，`handoff` 会在文档里列出建议的 skill。
+部分 skill 内部会调用同仓库的其他 skill：`retro` 调 `writing-for-agents`，`grill-with-docs` 调 `grilling` 与 `domain-modeling`，`improve-codebase-architecture` 调 `codebase-design`；`handoff` 会在文档里列出建议的 skill。
 
 每个 skill 目录里是 `SKILL.md`、上游许可原文与技能自带的模板与脚本。更新上游、合并改写、收录新 skill 的流程见 [AGENTS.md](./AGENTS.md)。
