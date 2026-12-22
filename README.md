@@ -40,6 +40,8 @@ Facet 随包分发的内置 pi skill。Facet 以子模块把本仓库挂在 `plu
 | `wizard` | 生成交互式 bash 向导，带人做人才能做的步骤 | 模型可调 |
 | `scaffold-exercises` | 生成带章节、题目、解答与讲解的练习目录 | 模型可调 |
 
+另有一个前端类 skill：`modern-web-guidance`（来源 npm 包 [`modern-web-guidance`](https://www.npmjs.com/package/modern-web-guidance)，上游仓库 [`GoogleChrome/modern-web-guidance-src`](https://github.com/GoogleChrome/modern-web-guidance-src)，Apache License 2.0），按 `SKILL.md` 与 `guides/` 两处收录，运行时它用 `npx modern-web-guidance` 检索 Web 平台规范，软件包里另外的生成数据没有带进来。
+
 部分 skill 内部会调用同仓库的其他 skill：`retro` 调 `writing-for-agents`，`grill-with-docs` 调 `grilling` 与 `domain-modeling`，`improve-codebase-architecture` 调 `codebase-design`；`handoff` 会在文档里列出建议的 skill。
 
 每个 skill 目录里是 `SKILL.md`、上游许可原文与技能自带的模板与脚本。更新上游、合并改写、收录新 skill 的流程见 [AGENTS.md](./AGENTS.md)。

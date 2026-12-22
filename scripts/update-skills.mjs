@@ -11,10 +11,13 @@
  *   node scripts/update-skills.mjs                 同步所有能同步的 skill
  *   node scripts/update-skills.mjs --check         只报告，不写文件
  *   node scripts/update-skills.mjs --add <名字> --source <上游地址> --path <上游目录>
- *                                                  [--license-local <本地文件> --license-upstream <上游文件>]
- *                                                  [--record]
+ *                                                  [--select <落地文件名,目录>] [--license-local <本地文件>
+ *                                                  --license-upstream <上游文件>] [--record]
  *                                                  收录新 skill，整目录取上游原件；加 --record 时
  *                                                  只按上游当前提交给已有目录记账，不动本地文件
+ *
+ * 上游地址以 `npm:` 开头时按 npm 包取（`npm:modern-web-guidance`），`ref` 记包版本号，
+ * 字段 `path` 指包内目录；`--select` 列出的顶层文件或目录才落地，没列的都跳过。
  *   node scripts/update-skills.mjs --accept <名字> [--check]
  *                                                  人工合并完改写后，把 ref 推到上游当前提交
  *   node scripts/update-skills.mjs --diff <名字>   打印上游自 ref 以来的改动，供人工合并
@@ -63,6 +66,9 @@ function writeManifest(manifest) {
 			files[file] = entry.files[file];
 		}
 		const sorted = { source: entry.source, path: entry.path, ref: entry.ref };
+		if (entry.select) {
+			sorted.select = entry.select;
+		}
 		if (entry.license) {
 			sorted.license = { local: entry.license.local, upstream: entry.license.upstream };
 		}
@@ -149,6 +155,30 @@ class Upstream {
 	}
 
 	/**
+	 * 上游两个提交之间改动的文件，供人工合并时看清单。
+	 * @param {any} entry
+	 * @param {string} fromRef
+	 * @param {string} toRef
+	 * @returns {string[]}
+	 */
+	changedFiles(entry, fromRef, toRef) {
+		const out = git(["diff", "--name-status", fromRef, toRef, "--", entry.path], this.dir).trim();
+		return out ? out.split("\n").filter(Boolean) : [];
+	}
+
+	/**
+	 * 上游两个提交之间的统一格式差异。
+	 * @param {any} entry
+	 * @param {string} fromRef
+	 * @param {string} toRef
+	 */
+	unifiedDiff(entry, fromRef, toRef) {
+		const paths = [entry.path];
+		if (entry.license) paths.push(entry.license.upstream);
+		return git(["diff", "--no-color", fromRef, toRef, "--", ...paths], this.dir);
+	}
+
+	/**
 	 * 取某个提交下某 skill 的文件内容与哈希。
 	 * @param {string} ref
 	 * @param {any} entry
@@ -166,6 +196,196 @@ class Upstream {
 			hashes[local] = sha256(content);
 		}
 		return { files, hashes };
+	}
+}
+
+/**
+ * npm 包形态的上游：按版本取 tarball 解包，`ref` 是包版本号。
+ *
+ * 有些 skill 的发布物在 npm 包里、上游 git 仓库里只有构建前的源文件（例如
+ * modern-web-guidance 的 guides 各篇走构建才拼成发布用的 markdown），只能按包对齐。
+ * 同一版本只下载解包一次，按需取新旧版本做对比。
+ */
+class NpmUpstream {
+	/**
+	 * @param {string} pkg npm 包名
+	 * @param {string} dir 本轮的临时候选目录
+	 */
+	constructor(pkg, dir) {
+		this.pkg = pkg;
+		this.dir = dir;
+		/** @type {string} 包的最新版本号 */
+		this.head = "";
+		/** @type {string} 拉取失败的原因，空串表示成功 */
+		this.error = "";
+		/** @type {Map<string, any>} 已经解包过的版本 → 包根目录 */
+		this.roots = new Map();
+	}
+
+	/** 查最新版本并解包。 */
+	async open() {
+		try {
+			const latest = await this.meta("latest");
+			this.head = String(latest.version);
+			await this.extract(this.head, latest.dist.tarball);
+		} catch (error) {
+			this.error = firstLine(error);
+		}
+	}
+
+	/**
+	 * 查某个版本的注册表元数据。
+	 * @param {string} version 版本号或 `latest`
+	 */
+	async meta(version) {
+		const response = await fetch(`https://registry.npmjs.org/${this.pkg}/${version}`);
+		if (!response.ok) throw new Error(`npm registry 返回 ${response.status}`);
+		return response.json();
+	}
+
+	/**
+	 * 下载并解开某个版本的 tarball，记下包根目录。
+	 * @param {string} version
+	 * @param {string} tarball
+	 */
+	async extract(version, tarball) {
+		if (this.roots.has(version)) return;
+		const response = await fetch(tarball);
+		if (!response.ok) throw new Error(`下载 ${tarball} 返回 ${response.status}`);
+		const archive = join(this.dir, `${version}.tgz`);
+		const target = join(this.dir, version);
+		mkdirSync(target, { recursive: true });
+		writeFileSync(archive, Buffer.from(await response.arrayBuffer()));
+		execFileSync("tar", ["-xzf", archive, "-C", target], { timeout: GIT_TIMEOUT_MS });
+		this.roots.set(version, join(target, "package"));
+	}
+
+	/**
+	 * 确保某个版本已经解包，抛错交给调用方降级。
+	 * @param {string} version
+	 */
+	async ensure(version) {
+		if (!this.roots.has(version)) {
+			const meta = await this.meta(version);
+			await this.extract(version, meta.dist.tarball);
+		}
+	}
+
+	/**
+	 * 某个版本下某 skill 的文件清单，返回「本地相对路径 → 包内路径」映射；
+	 * 配了许可证映射时一并加进来。
+	 * @param {string} ref
+	 * @param {any} entry
+	 * @returns {Map<string, string>}
+	 */
+	listFiles(ref, entry) {
+		const packageRoot = this.roots.get(ref);
+		const base = join(packageRoot, entry.path);
+		if (!existsSync(base)) throw new Error(`包 ${this.pkg}@${ref} 里没有 ${entry.path}`);
+		/** @type {Map<string, string>} */
+		const files = new Map();
+		/** @param {string} current */
+		const walk = (current) => {
+			for (const name of readdirSync(current).sort()) {
+				const path = join(current, name);
+				const rel = relative(base, path).split(sep).join("/");
+				if (statSync(path).isDirectory()) {
+					walk(path);
+				} else if (!entry.select || entry.select.some((pick) => rel === pick || rel.startsWith(`${pick}/`))) {
+					files.set(rel, `${entry.path}/${rel}`);
+				}
+			}
+		};
+		walk(base);
+		if (entry.license) {
+			files.set(entry.license.local, entry.license.upstream);
+		}
+		return files;
+	}
+
+	/**
+	 * 读某个版本包内的文件内容。
+	 * @param {string} ref
+	 * @param {string} upstreamPath
+	 * @returns {Buffer}
+	 */
+	readFile(ref, upstreamPath) {
+		return readFileSync(join(this.roots.get(ref), upstreamPath));
+	}
+
+	/**
+	 * 取某个版本下某 skill 的文件内容与哈希。
+	 * @param {string} ref
+	 * @param {any} entry
+	 * @returns {{ files: Map<string, Buffer>, hashes: Record<string, string> }}
+	 */
+	snapshot(ref, entry) {
+		const listing = this.listFiles(ref, entry);
+		/** @type {Map<string, Buffer>} */
+		const files = new Map();
+		/** @type {Record<string, string>} */
+		const hashes = {};
+		for (const [local, upstream] of listing) {
+			const content = this.readFile(ref, upstream);
+			files.set(local, content);
+			hashes[local] = sha256(content);
+		}
+		return { files, hashes };
+	}
+
+	/**
+	 * 两个版本之间改动的文件，按快照哈希比出来，格式对齐 git 的 `M/A/D 路径`。
+	 * @param {any} entry
+	 * @param {string} fromRef
+	 * @param {string} toRef
+	 * @returns {Promise<string[]>}
+	 */
+	async changedFiles(entry, fromRef, toRef) {
+		await this.ensure(fromRef);
+		const before = this.snapshot(fromRef, entry).hashes;
+		const after = this.snapshot(toRef, entry).hashes;
+		const lines = [];
+		for (const rel of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
+			if (!(rel in after)) lines.push(`D ${rel}`);
+			else if (!(rel in before)) lines.push(`A ${rel}`);
+			else if (before[rel] !== after[rel]) lines.push(`M ${rel}`);
+		}
+		return lines;
+	}
+
+	/**
+	 * 两个版本之间的统一格式差异，逐文件调 diff 生成。
+	 * @param {any} entry
+	 * @param {string} fromRef
+	 * @param {string} toRef
+	 * @returns {Promise<string>}
+	 */
+	async unifiedDiff(entry, fromRef, toRef) {
+		await this.ensure(fromRef);
+		const before = this.snapshot(fromRef, entry).files;
+		const after = this.snapshot(toRef, entry).files;
+		const scratch = join(this.dir, "diff");
+		mkdirSync(scratch, { recursive: true });
+		let text = "";
+		for (const rel of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+			const a = before.get(rel) ?? Buffer.alloc(0);
+			const b = after.get(rel) ?? Buffer.alloc(0);
+			if (a.equals(b)) continue;
+			const aPath = join(scratch, "a");
+			const bPath = join(scratch, "b");
+			writeFileSync(aPath, a);
+			writeFileSync(bPath, b);
+			try {
+				text += execFileSync("diff", ["-u", "--label", `a/${rel}`, "--label", `b/${rel}`, aPath, bPath], {
+					encoding: "utf8",
+					stdio: ["ignore", "pipe", "pipe"],
+				});
+			} catch (error) {
+				const stdout = /** @type {any} */ (error)?.stdout;
+				if (typeof stdout === "string") text += stdout;
+			}
+		}
+		return text;
 	}
 }
 
@@ -289,18 +509,21 @@ function diffAgainstManifest(local, expected) {
 }
 
 /**
- * 为一个 skill 准备上游壳：同一地址只克隆一次，失败时所有用它的 skill 都算获取失败。
- * @param {Map<string, Upstream>} cache
- * @param {string} url
+ * 为一个 skill 准备上游壳：同一来源只取一次，失败时所有用它的 skill 都算获取失败。
+ * `npm:` 前缀走 npm 包，其余当地址是 git 仓库。
+ * @param {Map<string, any>} cache
+ * @param {string} source
  * @param {number} index
  */
-function upstreamFor(cache, url, index) {
-	let upstream = cache.get(url);
+async function upstreamFor(cache, source, index) {
+	let upstream = cache.get(source);
 	if (!upstream) {
 		const dir = join(tmpRoot, `src-${index}`);
-		upstream = new Upstream(url, dir);
-		upstream.open();
-		cache.set(url, upstream);
+		upstream = source.startsWith("npm:")
+			? new NpmUpstream(source.slice(4), dir)
+			: new Upstream(source, dir);
+		await upstream.open();
+		cache.set(source, upstream);
 	}
 	return upstream;
 }
@@ -310,13 +533,14 @@ function upstreamFor(cache, url, index) {
  * @param {string[]} argv
  */
 function parseArgs(argv) {
-	/** @type {{ check: boolean, record: boolean, add: string, source: string, path: string, licenseLocal: string, licenseUpstream: string, accept: string, diff: string }} */
+	/** @type {{ check: boolean, record: boolean, add: string, source: string, path: string, select: string[], licenseLocal: string, licenseUpstream: string, accept: string, diff: string }} */
 	const options = {
 		check: false,
 		record: false,
 		add: "",
 		source: "",
 		path: "",
+		select: [],
 		licenseLocal: "",
 		licenseUpstream: "",
 		accept: "",
@@ -334,6 +558,7 @@ function parseArgs(argv) {
 		else if (arg === "--add") options.add = next();
 		else if (arg === "--source") options.source = next();
 		else if (arg === "--path") options.path = next();
+		else if (arg === "--select") options.select = next().split(",").map((item) => item.trim()).filter(Boolean);
 		else if (arg === "--license-local") options.licenseLocal = next();
 		else if (arg === "--license-upstream") options.licenseUpstream = next();
 		else if (arg === "--accept") options.accept = next();
@@ -349,16 +574,19 @@ function parseArgs(argv) {
  * @param {Map<string, Upstream>} cache
  * @param {ReturnType<typeof parseArgs>} options
  */
-function addSkill(manifest, cache, options) {
+async function addSkill(manifest, cache, options) {
 	const name = options.add;
 	if (!options.source || !options.path) throw new Error("--add 需要同时给 --source 与 --path");
 	const dir = join(root, name);
 	if (existsSync(dir) && !options.record) throw new Error(`${name}/ 已经存在，要重新取上游请先删掉目录`);
 	if (!existsSync(dir) && options.record) throw new Error(`${name}/ 不存在，--record 只给已有目录记账`);
-	const upstream = upstreamFor(cache, options.source, cache.size);
+	const upstream = await upstreamFor(cache, options.source, cache.size);
 	if (upstream.error) throw new Error(`拉取 ${options.source} 失败：${upstream.error}`);
 	/** @type {any} */
 	const entry = { source: options.source, path: options.path, ref: upstream.head, files: {} };
+	if (options.select.length) {
+		entry.select = options.select;
+	}
 	if (options.licenseLocal || options.licenseUpstream) {
 		if (!options.licenseLocal || !options.licenseUpstream) {
 			throw new Error("--license-local 与 --license-upstream 要么都给，要么都不给");
@@ -385,11 +613,11 @@ function addSkill(manifest, cache, options) {
  * @param {Map<string, Upstream>} cache
  * @param {ReturnType<typeof parseArgs>} options
  */
-function acceptSkill(manifest, cache, options) {
+async function acceptSkill(manifest, cache, options) {
 	const name = options.accept;
 	const entry = manifest.skills[name];
 	if (!entry) throw new Error(`清单里没有 ${name}`);
-	const upstream = upstreamFor(cache, entry.source, cache.size);
+	const upstream = await upstreamFor(cache, entry.source, cache.size);
 	if (upstream.error) throw new Error(`拉取 ${entry.source} 失败：${upstream.error}`);
 	const { hashes } = upstream.snapshot(upstream.head, entry);
 	const local = readLocal(join(root, name));
@@ -410,20 +638,17 @@ function acceptSkill(manifest, cache, options) {
  * @param {Map<string, Upstream>} cache
  * @param {ReturnType<typeof parseArgs>} options
  */
-function showDiff(manifest, cache, options) {
+async function showDiff(manifest, cache, options) {
 	const name = options.diff;
 	const entry = manifest.skills[name];
 	if (!entry) throw new Error(`清单里没有 ${name}`);
-	const upstream = upstreamFor(cache, entry.source, cache.size);
+	const upstream = await upstreamFor(cache, entry.source, cache.size);
 	if (upstream.error) throw new Error(`拉取 ${entry.source} 失败：${upstream.error}`);
 	if (entry.ref === upstream.head) {
 		console.log(`${name} 上游自 ${entry.ref.slice(0, 7)} 以来没有新提交`);
 		return;
 	}
-	const paths = [entry.path];
-	if (entry.license) paths.push(entry.license.upstream);
-	const out = git(["diff", "--no-color", entry.ref, upstream.head, "--", ...paths], upstream.dir);
-	process.stdout.write(out);
+	process.stdout.write(await upstream.unifiedDiff(entry, entry.ref, upstream.head));
 }
 
 /**
@@ -432,7 +657,7 @@ function showDiff(manifest, cache, options) {
  * @param {Map<string, Upstream>} cache
  * @param {boolean} check 只报告不写文件
  */
-function syncAll(manifest, cache, check) {
+async function syncAll(manifest, cache, check) {
 	/** @type {Array<{ name: string, status: string, detail: string }>} */
 	const rows = [];
 	let manifestChanged = false;
@@ -440,7 +665,7 @@ function syncAll(manifest, cache, check) {
 
 	for (const name of Object.keys(manifest.skills).sort()) {
 		const entry = manifest.skills[name];
-		const upstream = upstreamFor(cache, entry.source, sourceIndex++);
+		const upstream = await upstreamFor(cache, entry.source, sourceIndex++);
 		if (upstream.error) {
 			rows.push({ name, status: "获取失败", detail: `拉取 ${entry.source} 失败：${upstream.error}` });
 			continue;
@@ -475,10 +700,7 @@ function syncAll(manifest, cache, check) {
 		if (rewritten) {
 			let changed = [];
 			try {
-				changed = git(["diff", "--name-status", entry.ref, upstream.head, "--", entry.path], upstream.dir)
-					.trim()
-					.split("\n")
-					.filter(Boolean);
+				changed = await upstream.changedFiles(entry, entry.ref, upstream.head);
 			} catch {
 				changed = [];
 			}
@@ -522,25 +744,25 @@ function syncAll(manifest, cache, check) {
 /**
  * 入口：解析参数、准备临时目录、跑对应模式、清理临时目录。
  */
-function main() {
+async function main() {
 	const options = parseArgs(process.argv.slice(2));
 	const manifest = readManifest();
-	/** @type {Map<string, Upstream>} */
+	/** @type {Map<string, any>} */
 	const cache = new Map();
 	let ok = true;
 	try {
 		rmSync(tmpRoot, { recursive: true, force: true });
 		mkdirSync(tmpRoot, { recursive: true });
 		if (options.add) {
-			addSkill(manifest, cache, options);
+			await addSkill(manifest, cache, options);
 			writeManifest(manifest);
 		} else if (options.accept) {
-			acceptSkill(manifest, cache, options);
+			await acceptSkill(manifest, cache, options);
 			if (!options.check) writeManifest(manifest);
 		} else if (options.diff) {
-			showDiff(manifest, cache, options);
+			await showDiff(manifest, cache, options);
 		} else {
-			ok = syncAll(manifest, cache, options.check);
+			ok = await syncAll(manifest, cache, options.check);
 		}
 	} catch (error) {
 		console.error(`失败：${firstLine(error)}`);
@@ -551,4 +773,12 @@ function main() {
 	if (!ok) process.exitCode = 1;
 }
 
-main();
+// --diff 的输出常接 head：上游提前关管道时别让 EPIPE 盖住真正结果
+process.stdout.on("error", (error) => {
+	if (/** @type {any} */ (error).code !== "EPIPE") throw error;
+});
+
+main().catch((error) => {
+	console.error(`失败：${firstLine(error)}`);
+	process.exitCode = 1;
+});

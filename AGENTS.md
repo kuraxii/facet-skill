@@ -11,7 +11,7 @@
    - 把改动合进本地文件，保住 README 里列出的改写；
    - `node scripts/update-skills.mjs --accept <名字>` 把 `ref` 记到上游当前提交；
    - 再跑一次 `--check`，确认它回到「无更新」。
-4. 收录新 skill：`node scripts/update-skills.mjs --add <名字> --source <上游地址> --path <上游目录>`，整目录取上游原件并记清单。许可文件在上游仓库根部时补 `--license-local LICENSE.txt --license-upstream LICENSE`。本地已有一份目录、只想把它记进清单时加 `--record`，它只记账不动本地文件。
+4. 收录新 skill：`node scripts/update-skills.mjs --add <名字> --source <上游地址> --path <上游目录>`，整目录取上游原件并记清单。许可文件在上游代码库根部时补 `--license-local LICENSE.txt --license-upstream LICENSE`；只要其中几项时加 `--select <文件名,目录>`。本地已有一份目录、只想把它记进清单时加 `--record`，它只记账不动本地文件。
 5. 收尾：README 的 skill 表补一行或改一行；`sources.json` 与 skill 目录一起提交；回 Facet 仓库更新子模块指针，门禁会再跑一次 `--check`。
 
 ## 脚本对每个 skill 的结论
@@ -32,6 +32,10 @@
 - 本地文件集合与哈希都等于清单时，脚本才敢整目录覆盖；本地多出来的文件、改过的内容都算改写，上游一动就转人工合并。
 - 从其他项目抄内容时保留上游许可原文（`LICENSE.txt`），并保证 `sources.json` 里记着来源仓库与路径。
 - 脚本只依赖 Node 内置模块与 `git`，临时克隆放在仓库内 `.tmp/`，跑完自动删除。
+
+## npm 包形态的上游
+
+`source` 写 `npm:<包名>` 时按 npm 包对齐：脚本查最新版本、解开 tarball，`ref` 记版本号，`path` 指包内目录，`select` 列出才落地的顶层文件或目录。`modern-web-guidance` 这种发布物只在 npm 包里齐全、上游 git 仓库只有构建前源文件的 skill 走这条路；需要 `tar` 与网络，不用 `npm` 命令。
 
 ## Facet 侧
 
