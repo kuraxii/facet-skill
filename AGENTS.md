@@ -35,7 +35,7 @@
 
 ## npm 包形态的上游
 
-`source` 写 `npm:<包名>` 时按 npm 包对齐：脚本查最新版本、解开 tarball，`ref` 记版本号，`path` 指包内目录，`select` 列出才落地的顶层文件或目录。`modern-web-guidance` 这种发布物只在 npm 包里齐全、上游 git 仓库只有构建前源文件的 skill 走这条路；需要 `tar` 与网络，不用 `npm` 命令。
+`source` 写 `npm:<包名>` 时按 npm 包对齐：脚本查最新版本、解开 tarball，`ref` 记版本号，`path` 指包内目录，`select` 列出才落地的顶层文件或目录。这类 skill 保持上游原件、不做本地改写，所以版本一变就整体换新，清单里不记文件哈希，也不走「不能自动更新」那条人工合并路；`--accept` 与 `--diff` 对它报错。`modern-web-guidance` 这种发布物只在 npm 包里齐全、上游 git 仓库只有构建前源文件的 skill 走这条路；需要 `tar` 与网络，不用 `npm` 命令。
 
 ## Facet 侧
 

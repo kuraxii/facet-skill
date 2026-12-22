@@ -17,7 +17,8 @@
  *                                                  只按上游当前提交给已有目录记账，不动本地文件
  *
  * 上游地址以 `npm:` 开头时按 npm 包取（`npm:modern-web-guidance`），`ref` 记包版本号，
- * 字段 `path` 指包内目录；`--select` 列出的顶层文件或目录才落地，没列的都跳过。
+ * 字段 `path` 指包内目录；`--select` 列出的顶层文件或目录才落地，没列的都跳过。这类 skill
+ * 不做本地改写，版本一变就整体换新，清单里不记文件哈希，`--accept` 与 `--diff` 用不上。
  *   node scripts/update-skills.mjs --accept <名字> [--check]
  *                                                  人工合并完改写后，把 ref 推到上游当前提交
  *   node scripts/update-skills.mjs --diff <名字>   打印上游自 ref 以来的改动，供人工合并
@@ -34,7 +35,7 @@ import { fileURLToPath } from "node:url";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 /** 清单文件路径。 */
 const manifestPath = join(root, "sources.json");
-/** 克隆上游用的临时目录，跑完就删，位置放在仓库内免得污染系统临时目录。 */
+/** 跑一轮的临时目录，跑完就删，位置放在仓库内免得污染系统临时目录。 */
 const tmpRoot = join(root, ".tmp");
 /** git 网络操作的超时时间，防止某个源挂住整轮同步。 */
 const GIT_TIMEOUT_MS = 120_000;
@@ -62,7 +63,7 @@ function writeManifest(manifest) {
 	for (const name of Object.keys(manifest.skills).sort()) {
 		const entry = manifest.skills[name];
 		const files = {};
-		for (const file of Object.keys(entry.files).sort()) {
+		for (const file of Object.keys(entry.files ?? {}).sort()) {
 			files[file] = entry.files[file];
 		}
 		const sorted = { source: entry.source, path: entry.path, ref: entry.ref };
@@ -72,7 +73,9 @@ function writeManifest(manifest) {
 		if (entry.license) {
 			sorted.license = { local: entry.license.local, upstream: entry.license.upstream };
 		}
-		sorted.files = files;
+		if (entry.files) {
+			sorted.files = files;
+		}
 		skills[name] = sorted;
 	}
 	const text = `${JSON.stringify({ version: MANIFEST_VERSION, skills }, null, 2)}\n`;
@@ -96,9 +99,10 @@ function git(args, cwd, encoding = "utf8") {
 }
 
 /**
- * 单仓库的部分克隆壳：拉全部提交历史，文件内容按需取。
- * 只用 GitHub 允许的按提交 sha 浅取会取不到旧提交，清单里的人工合并要对比 ref 与最新提交，
- * 所以这里克隆历史、跳过 blob，体积都在 1 MB 以内。
+ * 上游 git 仓库的整份克隆壳：拉全部提交与文件，读到本地就一次网络请求搞定。
+ * 只按提交 sha 浅取会取不到旧提交（GitHub 不让），人工合并要对比 ref 与最新提交，所以拉全历史；
+ * 也不能加 `--filter=blob:none`：那样每个 `git show` 都要单独向 GitHub 取一次 blob，
+ * 上百个文件就是上百次串行往返，跑一轮要几分钟。这两个仓库整份克隆也就几 MB。
  */
 class Upstream {
 	/**
@@ -117,7 +121,7 @@ class Upstream {
 	/** 克隆上游并记下默认分支当前提交。 */
 	open() {
 		try {
-			git(["clone", "-q", "--filter=blob:none", "--no-checkout", this.url, this.dir], root);
+			git(["clone", "-q", "--no-checkout", this.url, this.dir], root);
 			this.head = git(["rev-parse", "HEAD"], this.dir).trim();
 		} catch (error) {
 			this.error = firstLine(error);
@@ -249,7 +253,10 @@ class NpmUpstream {
 	 * @param {string} tarball
 	 */
 	async extract(version, tarball) {
-		if (this.roots.has(version)) return;
+		if (this.roots.has(version) || existsSync(join(this.dir, version, "package"))) {
+			this.roots.set(version, join(this.dir, version, "package"));
+			return;
+		}
 		const response = await fetch(tarball);
 		if (!response.ok) throw new Error(`下载 ${tarball} 返回 ${response.status}`);
 		const archive = join(this.dir, `${version}.tgz`);
@@ -265,9 +272,12 @@ class NpmUpstream {
 	 * @param {string} version
 	 */
 	async ensure(version) {
-		if (!this.roots.has(version)) {
+		if (!existsSync(join(this.dir, version, "package")) && !this.roots.has(version)) {
 			const meta = await this.meta(version);
 			await this.extract(version, meta.dist.tarball);
+		}
+		if (!this.roots.has(version)) {
+			this.roots.set(version, join(this.dir, version, "package"));
 		}
 	}
 
@@ -331,61 +341,6 @@ class NpmUpstream {
 			hashes[local] = sha256(content);
 		}
 		return { files, hashes };
-	}
-
-	/**
-	 * 两个版本之间改动的文件，按快照哈希比出来，格式对齐 git 的 `M/A/D 路径`。
-	 * @param {any} entry
-	 * @param {string} fromRef
-	 * @param {string} toRef
-	 * @returns {Promise<string[]>}
-	 */
-	async changedFiles(entry, fromRef, toRef) {
-		await this.ensure(fromRef);
-		const before = this.snapshot(fromRef, entry).hashes;
-		const after = this.snapshot(toRef, entry).hashes;
-		const lines = [];
-		for (const rel of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
-			if (!(rel in after)) lines.push(`D ${rel}`);
-			else if (!(rel in before)) lines.push(`A ${rel}`);
-			else if (before[rel] !== after[rel]) lines.push(`M ${rel}`);
-		}
-		return lines;
-	}
-
-	/**
-	 * 两个版本之间的统一格式差异，逐文件调 diff 生成。
-	 * @param {any} entry
-	 * @param {string} fromRef
-	 * @param {string} toRef
-	 * @returns {Promise<string>}
-	 */
-	async unifiedDiff(entry, fromRef, toRef) {
-		await this.ensure(fromRef);
-		const before = this.snapshot(fromRef, entry).files;
-		const after = this.snapshot(toRef, entry).files;
-		const scratch = join(this.dir, "diff");
-		mkdirSync(scratch, { recursive: true });
-		let text = "";
-		for (const rel of [...new Set([...before.keys(), ...after.keys()])].sort()) {
-			const a = before.get(rel) ?? Buffer.alloc(0);
-			const b = after.get(rel) ?? Buffer.alloc(0);
-			if (a.equals(b)) continue;
-			const aPath = join(scratch, "a");
-			const bPath = join(scratch, "b");
-			writeFileSync(aPath, a);
-			writeFileSync(bPath, b);
-			try {
-				text += execFileSync("diff", ["-u", "--label", `a/${rel}`, "--label", `b/${rel}`, aPath, bPath], {
-					encoding: "utf8",
-					stdio: ["ignore", "pipe", "pipe"],
-				});
-			} catch (error) {
-				const stdout = /** @type {any} */ (error)?.stdout;
-				if (typeof stdout === "string") text += stdout;
-			}
-		}
-		return text;
 	}
 }
 
@@ -595,7 +550,9 @@ async function addSkill(manifest, cache, options) {
 	}
 	const { files, hashes } = upstream.snapshot(upstream.head, entry);
 	if (!options.record) mirrorLocal(dir, files);
-	entry.files = hashes;
+	if (!entry.source.startsWith("npm:")) {
+		entry.files = hashes;
+	}
 	manifest.skills[name] = entry;
 	const verb = options.record ? "已按上游记账" : "已收录";
 	console.log(`${verb} ${name}，上游 ${upstream.head.slice(0, 7)}，共 ${files.size} 个上游文件`);
@@ -617,6 +574,9 @@ async function acceptSkill(manifest, cache, options) {
 	const name = options.accept;
 	const entry = manifest.skills[name];
 	if (!entry) throw new Error(`清单里没有 ${name}`);
+	if (entry.source.startsWith("npm:")) {
+		throw new Error(`${name} 来自 npm 包，同步时按版本整体替换，不用 --accept`);
+	}
 	const upstream = await upstreamFor(cache, entry.source, cache.size);
 	if (upstream.error) throw new Error(`拉取 ${entry.source} 失败：${upstream.error}`);
 	const { hashes } = upstream.snapshot(upstream.head, entry);
@@ -642,6 +602,9 @@ async function showDiff(manifest, cache, options) {
 	const name = options.diff;
 	const entry = manifest.skills[name];
 	if (!entry) throw new Error(`清单里没有 ${name}`);
+	if (entry.source.startsWith("npm:")) {
+		throw new Error(`${name} 来自 npm 包，同步时按版本整体替换，不用 --diff`);
+	}
 	const upstream = await upstreamFor(cache, entry.source, cache.size);
 	if (upstream.error) throw new Error(`拉取 ${entry.source} 失败：${upstream.error}`);
 	if (entry.ref === upstream.head) {
@@ -668,6 +631,26 @@ async function syncAll(manifest, cache, check) {
 		const upstream = await upstreamFor(cache, entry.source, sourceIndex++);
 		if (upstream.error) {
 			rows.push({ name, status: "获取失败", detail: `拉取 ${entry.source} 失败：${upstream.error}` });
+			continue;
+		}
+		if (entry.source.startsWith("npm:")) {
+			if (upstream.head === entry.ref) {
+				rows.push({ name, status: "无更新", detail: `上游停在 ${entry.ref}` });
+				continue;
+			}
+			if (check) {
+				rows.push({ name, status: "可更新", detail: `${entry.ref} → ${upstream.head}` });
+				continue;
+			}
+			try {
+				const { files } = upstream.snapshot(upstream.head, entry);
+				mirrorLocal(join(root, name), files);
+				entry.ref = upstream.head;
+				manifestChanged = true;
+				rows.push({ name, status: "已更新", detail: `${upstream.head}，${files.size} 个文件` });
+			} catch (error) {
+				rows.push({ name, status: "获取失败", detail: `读取上游 ${entry.path} 失败：${firstLine(error)}` });
+			}
 			continue;
 		}
 		let snapshot;
