@@ -1,0 +1,554 @@
+#!/usr/bin/env node
+/**
+ * 按 `sources.json` 清单，把本仓库的 skill 与各自上游仓库对齐。
+ *
+ * 清单里每个 skill 记着上游地址、上游目录、上次对齐到的上游提交 `ref`，以及该提交下
+ * 上游文件的 sha256。本地文件集合与哈希都等于清单时，说明这个 skill 是上游原件，上游
+ * 有新提交就可以整目录覆盖；本地有改写时清单里的哈希与本地对不上，上游一有变动就只报告
+ * 不覆盖，等人工合并后用 `--accept` 把 `ref` 推到新的上游提交。
+ *
+ * 用法：
+ *   node scripts/update-skills.mjs                 同步所有能同步的 skill
+ *   node scripts/update-skills.mjs --check         只报告，不写文件
+ *   node scripts/update-skills.mjs --add <名字> --source <上游地址> --path <上游目录>
+ *                                                  [--license-local <本地文件> --license-upstream <上游文件>]
+ *                                                  [--record]
+ *                                                  收录新 skill，整目录取上游原件；加 --record 时
+ *                                                  只按上游当前提交给已有目录记账，不动本地文件
+ *   node scripts/update-skills.mjs --accept <名字> [--check]
+ *                                                  人工合并完改写后，把 ref 推到上游当前提交
+ *   node scripts/update-skills.mjs --diff <名字>   打印上游自 ref 以来的改动，供人工合并
+ *
+ * 清单里的哈希始终是「上游文件在该 ref 下的内容哈希」，本地改写不改清单。
+ */
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** 仓库根目录，清单与 skill 目录都相对它定位。 */
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+/** 清单文件路径。 */
+const manifestPath = join(root, "sources.json");
+/** 克隆上游用的临时目录，跑完就删，位置放在仓库内免得污染系统临时目录。 */
+const tmpRoot = join(root, ".tmp");
+/** git 网络操作的超时时间，防止某个源挂住整轮同步。 */
+const GIT_TIMEOUT_MS = 120_000;
+/** 清单格式版本，字段结构变化时递增。 */
+const MANIFEST_VERSION = 1;
+
+/**
+ * 读取清单；文件不存在时返回空清单，方便第一次收录。
+ * @returns {{ version: number, skills: Record<string, any> }}
+ */
+function readManifest() {
+	if (!existsSync(manifestPath)) {
+		return { version: MANIFEST_VERSION, skills: {} };
+	}
+	const parsed = JSON.parse(readFileSync(manifestPath, "utf8"));
+	return { version: parsed.version ?? MANIFEST_VERSION, skills: parsed.skills ?? {} };
+}
+
+/**
+ * 写回清单，键按字典序排列，保证每次输出稳定。
+ * @param {{ version: number, skills: Record<string, any> }} manifest
+ */
+function writeManifest(manifest) {
+	const skills = {};
+	for (const name of Object.keys(manifest.skills).sort()) {
+		const entry = manifest.skills[name];
+		const files = {};
+		for (const file of Object.keys(entry.files).sort()) {
+			files[file] = entry.files[file];
+		}
+		const sorted = { source: entry.source, path: entry.path, ref: entry.ref };
+		if (entry.license) {
+			sorted.license = { local: entry.license.local, upstream: entry.license.upstream };
+		}
+		sorted.files = files;
+		skills[name] = sorted;
+	}
+	const text = `${JSON.stringify({ version: MANIFEST_VERSION, skills }, null, 2)}\n`;
+	writeFileSync(manifestPath, text);
+}
+
+/**
+ * 跑一条 git 命令并返回原始输出。
+ * @param {string[]} args
+ * @param {string} cwd
+ * @param {"utf8" | "buffer"} [encoding]
+ */
+function git(args, cwd, encoding = "utf8") {
+	return execFileSync("git", args, {
+		cwd,
+		encoding,
+		stdio: ["ignore", "pipe", "pipe"],
+		timeout: GIT_TIMEOUT_MS,
+		env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+	});
+}
+
+/**
+ * 单仓库的部分克隆壳：拉全部提交历史，文件内容按需取。
+ * 只用 GitHub 允许的按提交 sha 浅取会取不到旧提交，清单里的人工合并要对比 ref 与最新提交，
+ * 所以这里克隆历史、跳过 blob，体积都在 1 MB 以内。
+ */
+class Upstream {
+	/**
+	 * @param {string} url 上游仓库地址
+	 * @param {string} dir 本轮的临时克隆目录
+	 */
+	constructor(url, dir) {
+		this.url = url;
+		this.dir = dir;
+		/** @type {string} 上游默认分支当前提交 */
+		this.head = "";
+		/** @type {string} 拉取失败的原因，空串表示成功 */
+		this.error = "";
+	}
+
+	/** 克隆上游并记下默认分支当前提交。 */
+	open() {
+		try {
+			git(["clone", "-q", "--filter=blob:none", "--no-checkout", this.url, this.dir], root);
+			this.head = git(["rev-parse", "HEAD"], this.dir).trim();
+		} catch (error) {
+			this.error = firstLine(error);
+		}
+	}
+
+	/**
+	 * 列出某个提交下上游目录里的文件，返回「本地相对路径 → 上游路径」映射；
+	 * 配了许可证映射时一并加进来。
+	 * @param {string} ref
+	 * @param {any} entry
+	 * @returns {Map<string, string>}
+	 */
+	listFiles(ref, entry) {
+		const out = git(["ls-tree", "-r", "--name-only", ref, "--", entry.path], this.dir).trim();
+		/** @type {Map<string, string>} */
+		const files = new Map();
+		for (const path of out ? out.split("\n") : []) {
+			files.set(path.slice(entry.path.length + 1), path);
+		}
+		if (entry.license) {
+			files.set(entry.license.local, entry.license.upstream);
+		}
+		return files;
+	}
+
+	/**
+	 * 读某个提交下的上游文件内容。
+	 * @param {string} ref
+	 * @param {string} upstreamPath
+	 * @returns {Buffer}
+	 */
+	readFile(ref, upstreamPath) {
+		return git(["show", `${ref}:${upstreamPath}`], this.dir, "buffer");
+	}
+
+	/**
+	 * 取某个提交下某 skill 的文件内容与哈希。
+	 * @param {string} ref
+	 * @param {any} entry
+	 * @returns {{ files: Map<string, Buffer>, hashes: Record<string, string> }}
+	 */
+	snapshot(ref, entry) {
+		const listing = this.listFiles(ref, entry);
+		/** @type {Map<string, Buffer>} */
+		const files = new Map();
+		/** @type {Record<string, string>} */
+		const hashes = {};
+		for (const [local, upstream] of listing) {
+			const content = this.readFile(ref, upstream);
+			files.set(local, content);
+			hashes[local] = sha256(content);
+		}
+		return { files, hashes };
+	}
+}
+
+/**
+ * 取第一条非空的错误信息，命令行报错只留最有用的一行。
+ * @param {unknown} error
+ */
+function firstLine(error) {
+	const text = error instanceof Error ? error.message : String(error);
+	const stderr = /** @type {any} */ (error)?.stderr?.toString?.() ?? "";
+	const combined = (stderr || text).trim();
+	return combined.split("\n").find((line) => line.trim()) ?? combined;
+}
+
+/**
+ * 内容的 sha256 十六进制摘要。
+ * @param {Buffer} buffer
+ */
+function sha256(buffer) {
+	return createHash("sha256").update(buffer).digest("hex");
+}
+
+/**
+ * 递归读本地 skill 目录，返回相对路径到内容的映射；目录不存在时返回空映射。
+ * @param {string} dir
+ * @returns {Map<string, Buffer>}
+ */
+function readLocal(dir) {
+	/** @type {Map<string, Buffer>} */
+	const files = new Map();
+	if (!existsSync(dir)) return files;
+	/** @param {string} current */
+	const walk = (current) => {
+		for (const name of readdirSync(current).sort()) {
+			if (name === ".git") continue;
+			const path = join(current, name);
+			if (statSync(path).isDirectory()) {
+				walk(path);
+			} else {
+				files.set(relative(dir, path).split(sep).join("/"), readFileSync(path));
+			}
+		}
+	};
+	walk(dir);
+	return files;
+}
+
+/**
+ * 把「本地相对路径 → 内容」整份写进 skill 目录：先删掉不在映射里的旧文件，再覆盖写入。
+ * @param {string} dir
+ * @param {Map<string, Buffer>} files
+ */
+function mirrorLocal(dir, files) {
+	for (const [rel] of readLocal(dir)) {
+		if (!files.has(rel)) {
+			rmSync(join(dir, rel));
+		}
+	}
+	for (const [rel, content] of files) {
+		const path = join(dir, rel);
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, content);
+	}
+	pruneEmptyDirs(dir);
+}
+
+/**
+ * 删掉 mirrorLocal 留下的空目录，免得 skill 目录里挂着空壳。
+ * @param {string} dir
+ */
+function pruneEmptyDirs(dir) {
+	if (!existsSync(dir)) return;
+	for (const name of readdirSync(dir)) {
+		const path = join(dir, name);
+		if (statSync(path).isDirectory()) {
+			pruneEmptyDirs(path);
+		}
+	}
+	if (readdirSync(dir).length === 0) {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+/**
+ * 两份哈希表是否记着同一批文件、同一批内容。
+ * @param {Record<string, string>} a
+ * @param {Record<string, string>} b
+ */
+function sameHashes(a, b) {
+	const keysA = Object.keys(a);
+	const keysB = Object.keys(b);
+	if (keysA.length !== keysB.length) return false;
+	return keysA.every((key) => a[key] === b[key]);
+}
+
+/**
+ * 本地目录与清单之间的差异：文件少了、多了或内容变了都算本地改写。
+ * @param {Map<string, Buffer>} local
+ * @param {Record<string, string>} expected 清单里记录的上游哈希
+ */
+function diffAgainstManifest(local, expected) {
+	/** @type {string[]} */
+	const missing = [];
+	/** @type {string[]} */
+	const extra = [];
+	/** @type {string[]} */
+	const changed = [];
+	for (const [rel, content] of local) {
+		if (!(rel in expected)) {
+			extra.push(rel);
+		} else if (sha256(content) !== expected[rel]) {
+			changed.push(rel);
+		}
+	}
+	for (const rel of Object.keys(expected)) {
+		if (!local.has(rel)) {
+			missing.push(rel);
+		}
+	}
+	return { missing, extra, changed, rewritten: missing.length + extra.length + changed.length > 0 };
+}
+
+/**
+ * 为一个 skill 准备上游壳：同一地址只克隆一次，失败时所有用它的 skill 都算获取失败。
+ * @param {Map<string, Upstream>} cache
+ * @param {string} url
+ * @param {number} index
+ */
+function upstreamFor(cache, url, index) {
+	let upstream = cache.get(url);
+	if (!upstream) {
+		const dir = join(tmpRoot, `src-${index}`);
+		upstream = new Upstream(url, dir);
+		upstream.open();
+		cache.set(url, upstream);
+	}
+	return upstream;
+}
+
+/**
+ * 解析命令行参数。
+ * @param {string[]} argv
+ */
+function parseArgs(argv) {
+	/** @type {{ check: boolean, record: boolean, add: string, source: string, path: string, licenseLocal: string, licenseUpstream: string, accept: string, diff: string }} */
+	const options = {
+		check: false,
+		record: false,
+		add: "",
+		source: "",
+		path: "",
+		licenseLocal: "",
+		licenseUpstream: "",
+		accept: "",
+		diff: "",
+	};
+	for (let i = 0; i < argv.length; i++) {
+		const arg = argv[i];
+		const next = () => {
+			const value = argv[++i];
+			if (!value) throw new Error(`${arg} 后面缺参数`);
+			return value;
+		};
+		if (arg === "--check") options.check = true;
+		else if (arg === "--record") options.record = true;
+		else if (arg === "--add") options.add = next();
+		else if (arg === "--source") options.source = next();
+		else if (arg === "--path") options.path = next();
+		else if (arg === "--license-local") options.licenseLocal = next();
+		else if (arg === "--license-upstream") options.licenseUpstream = next();
+		else if (arg === "--accept") options.accept = next();
+		else if (arg === "--diff") options.diff = next();
+		else throw new Error(`不认识的参数：${arg}`);
+	}
+	return options;
+}
+
+/**
+ * 收录新 skill：把上游目录原件整份落地并写清单。已有同名目录时报错，避免覆盖本地改写。
+ * @param {any} manifest
+ * @param {Map<string, Upstream>} cache
+ * @param {ReturnType<typeof parseArgs>} options
+ */
+function addSkill(manifest, cache, options) {
+	const name = options.add;
+	if (!options.source || !options.path) throw new Error("--add 需要同时给 --source 与 --path");
+	const dir = join(root, name);
+	if (existsSync(dir) && !options.record) throw new Error(`${name}/ 已经存在，要重新取上游请先删掉目录`);
+	if (!existsSync(dir) && options.record) throw new Error(`${name}/ 不存在，--record 只给已有目录记账`);
+	const upstream = upstreamFor(cache, options.source, cache.size);
+	if (upstream.error) throw new Error(`拉取 ${options.source} 失败：${upstream.error}`);
+	/** @type {any} */
+	const entry = { source: options.source, path: options.path, ref: upstream.head, files: {} };
+	if (options.licenseLocal || options.licenseUpstream) {
+		if (!options.licenseLocal || !options.licenseUpstream) {
+			throw new Error("--license-local 与 --license-upstream 要么都给，要么都不给");
+		}
+		entry.license = { local: options.licenseLocal, upstream: options.licenseUpstream };
+	}
+	const { files, hashes } = upstream.snapshot(upstream.head, entry);
+	if (!options.record) mirrorLocal(dir, files);
+	entry.files = hashes;
+	manifest.skills[name] = entry;
+	const verb = options.record ? "已按上游记账" : "已收录";
+	console.log(`${verb} ${name}，上游 ${upstream.head.slice(0, 7)}，共 ${files.size} 个上游文件`);
+	if (options.record) {
+		const diff = diffAgainstManifest(readLocal(dir), hashes);
+		if (diff.missing.length) console.log(`  本地缺上游文件：${diff.missing.join("、")}`);
+		if (diff.extra.length) console.log(`  本地多出文件：${diff.extra.join("、")}`);
+		if (diff.changed.length) console.log(`  本地改写文件：${diff.changed.join("、")}`);
+	}
+}
+
+/**
+ * 把某个 skill 的 ref 推到上游当前提交，用于人工合并完成后记账。
+ * @param {any} manifest
+ * @param {Map<string, Upstream>} cache
+ * @param {ReturnType<typeof parseArgs>} options
+ */
+function acceptSkill(manifest, cache, options) {
+	const name = options.accept;
+	const entry = manifest.skills[name];
+	if (!entry) throw new Error(`清单里没有 ${name}`);
+	const upstream = upstreamFor(cache, entry.source, cache.size);
+	if (upstream.error) throw new Error(`拉取 ${entry.source} 失败：${upstream.error}`);
+	const { hashes } = upstream.snapshot(upstream.head, entry);
+	const local = readLocal(join(root, name));
+	const diff = diffAgainstManifest(local, hashes);
+	if (!options.check) {
+		entry.ref = upstream.head;
+		entry.files = hashes;
+	}
+	console.log(`${name} 记为对齐 ${upstream.head.slice(0, 7)}`);
+	if (diff.missing.length) console.log(`  本地缺上游文件：${diff.missing.join("、")}`);
+	if (diff.extra.length) console.log(`  本地多出文件：${diff.extra.join("、")}`);
+	if (diff.changed.length) console.log(`  本地改写文件：${diff.changed.join("、")}`);
+}
+
+/**
+ * 打印上游自清单 ref 以来的改动，供人工合并改写后的 skill。
+ * @param {any} manifest
+ * @param {Map<string, Upstream>} cache
+ * @param {ReturnType<typeof parseArgs>} options
+ */
+function showDiff(manifest, cache, options) {
+	const name = options.diff;
+	const entry = manifest.skills[name];
+	if (!entry) throw new Error(`清单里没有 ${name}`);
+	const upstream = upstreamFor(cache, entry.source, cache.size);
+	if (upstream.error) throw new Error(`拉取 ${entry.source} 失败：${upstream.error}`);
+	if (entry.ref === upstream.head) {
+		console.log(`${name} 上游自 ${entry.ref.slice(0, 7)} 以来没有新提交`);
+		return;
+	}
+	const paths = [entry.path];
+	if (entry.license) paths.push(entry.license.upstream);
+	const out = git(["diff", "--no-color", entry.ref, upstream.head, "--", ...paths], upstream.dir);
+	process.stdout.write(out);
+}
+
+/**
+ * 按清单同步所有 skill，并把每一类的结论汇总成一张表。
+ * @param {any} manifest
+ * @param {Map<string, Upstream>} cache
+ * @param {boolean} check 只报告不写文件
+ */
+function syncAll(manifest, cache, check) {
+	/** @type {Array<{ name: string, status: string, detail: string }>} */
+	const rows = [];
+	let manifestChanged = false;
+	let sourceIndex = 0;
+
+	for (const name of Object.keys(manifest.skills).sort()) {
+		const entry = manifest.skills[name];
+		const upstream = upstreamFor(cache, entry.source, sourceIndex++);
+		if (upstream.error) {
+			rows.push({ name, status: "获取失败", detail: `拉取 ${entry.source} 失败：${upstream.error}` });
+			continue;
+		}
+		let snapshot;
+		try {
+			snapshot = upstream.snapshot(upstream.head, entry);
+		} catch (error) {
+			rows.push({ name, status: "获取失败", detail: `读取上游 ${entry.path} 失败：${firstLine(error)}` });
+			continue;
+		}
+		const local = readLocal(join(root, name));
+		const rewritten = diffAgainstManifest(local, entry.files).rewritten;
+		const upstreamMoved = upstream.head !== entry.ref;
+		const upstreamSame = sameHashes(entry.files, snapshot.hashes);
+		if (!upstreamMoved) {
+			rows.push({
+				name,
+				status: "无更新",
+				detail: rewritten ? `本地有改写，上游停在 ${entry.ref.slice(0, 7)}` : `上游停在 ${entry.ref.slice(0, 7)}`,
+			});
+			continue;
+		}
+		if (upstreamSame) {
+			if (!check) {
+				entry.ref = upstream.head;
+				manifestChanged = true;
+			}
+			rows.push({ name, status: "无更新", detail: `上游推进到 ${upstream.head.slice(0, 7)}，该 skill 未变` });
+			continue;
+		}
+		if (rewritten) {
+			let changed = [];
+			try {
+				changed = git(["diff", "--name-status", entry.ref, upstream.head, "--", entry.path], upstream.dir)
+					.trim()
+					.split("\n")
+					.filter(Boolean);
+			} catch {
+				changed = [];
+			}
+			const summary = changed.length ? `改动文件：${changed.join("；")}` : `改动文件取不到，用 --diff ${name} 查看`;
+			rows.push({
+				name,
+				status: "不能自动更新",
+				detail: `上游 ${entry.ref.slice(0, 7)} → ${upstream.head.slice(0, 7)}，本地有改写，需人工合并；${summary}`,
+			});
+			continue;
+		}
+		if (check) {
+			rows.push({ name, status: "可更新", detail: `${entry.ref.slice(0, 7)} → ${upstream.head.slice(0, 7)}` });
+			continue;
+		}
+		mirrorLocal(join(root, name), snapshot.files);
+		entry.ref = upstream.head;
+		entry.files = snapshot.hashes;
+		manifestChanged = true;
+		rows.push({ name, status: "已更新", detail: `${upstream.head.slice(0, 7)}，${snapshot.files.size} 个文件` });
+	}
+	if (manifestChanged) writeManifest(manifest);
+
+	const order = ["已更新", "可更新", "无更新", "不能自动更新", "获取失败"];
+	const width = Math.max(...rows.map((row) => [...row.name].length), 4);
+	for (const status of order) {
+		const group = rows.filter((row) => row.status === status);
+		if (!group.length) continue;
+		console.log(`\n${status}（${group.length}）`);
+		for (const row of group) {
+			const pad = " ".repeat(width - [...row.name].length);
+			console.log(`  ${row.name}${pad}  ${row.detail}`);
+		}
+	}
+	// --check 连「可更新」也算待办：仓库里有能自动同步却还没同步的 skill，门禁不该放过去
+	const blocking = check ? ["可更新", "不能自动更新", "获取失败"] : ["不能自动更新", "获取失败"];
+	console.log(`\n共 ${rows.length} 个 skill：${order.map((s) => `${s} ${rows.filter((r) => r.status === s).length}`).join("，")}`);
+	return rows.every((row) => !blocking.includes(row.status));
+}
+
+/**
+ * 入口：解析参数、准备临时目录、跑对应模式、清理临时目录。
+ */
+function main() {
+	const options = parseArgs(process.argv.slice(2));
+	const manifest = readManifest();
+	/** @type {Map<string, Upstream>} */
+	const cache = new Map();
+	let ok = true;
+	try {
+		rmSync(tmpRoot, { recursive: true, force: true });
+		mkdirSync(tmpRoot, { recursive: true });
+		if (options.add) {
+			addSkill(manifest, cache, options);
+			writeManifest(manifest);
+		} else if (options.accept) {
+			acceptSkill(manifest, cache, options);
+			if (!options.check) writeManifest(manifest);
+		} else if (options.diff) {
+			showDiff(manifest, cache, options);
+		} else {
+			ok = syncAll(manifest, cache, options.check);
+		}
+	} catch (error) {
+		console.error(`失败：${firstLine(error)}`);
+		ok = false;
+	} finally {
+		rmSync(tmpRoot, { recursive: true, force: true });
+	}
+	if (!ok) process.exitCode = 1;
+}
+
+main();
