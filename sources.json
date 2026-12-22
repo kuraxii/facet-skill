@@ -1,6 +1,36 @@
 {
   "version": 1,
   "skills": {
+    "code-review": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/engineering/code-review",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "SKILL.md": "a3f74e069e9f8fc81fd11471dd16f4002f81bd7abb84c4879a4461b5f17bba81",
+        "agents/openai.yaml": "8229ca854e11dc8e6aef2131ee03f31fb1561cf905fab9ccc325180cf3331352"
+      }
+    },
+    "codebase-design": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/engineering/codebase-design",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "DEEPENING.md": "f3dd099ce99289bd213914d8ee3e2429b78309c3957ca4583f7659551b1d53c1",
+        "DESIGN-IT-TWICE.md": "c222ab5a82e0405672eb9062d62496139a08828e45d07fc5f18e4952c10fac1a",
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "SKILL.md": "2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2",
+        "agents/openai.yaml": "edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f"
+      }
+    },
     "docx": {
       "source": "https://github.com/anthropics/skills",
       "path": "skills/docx",
@@ -83,6 +113,20 @@
         "agents/openai.yaml": "1411d7df7d99b7e621a1ff8283c8133cc2464be63d064e52d8ce169c6800ee9b"
       }
     },
+    "handoff": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/productivity/handoff",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "SKILL.md": "b6976f8159ee2d55c4810f955bbf6e16183c80ffcaff6f9627c0d7b6fa96fb05",
+        "agents/openai.yaml": "5c479fd562c691851690e8b18c8501045bef0943c10743d636b2fae26add1d28"
+      }
+    },
     "pdf": {
       "source": "https://github.com/anthropics/skills",
       "path": "skills/pdf",
@@ -100,6 +144,26 @@
         "scripts/extract_form_structure.py": "6814e3fe8f78c2b16d766c132b5a727ff7a31b71d76a7d46bd6e40fe50bc97c5",
         "scripts/fill_fillable_fields.py": "d140872c2e92e41b1e05370ae8d270c5b7f5ebdf55d9905f03bc974a9c708ff5",
         "scripts/fill_pdf_form_with_annotations.py": "8a56e063a49ed53c0b0e1d312ecf8023af76816ed139486ec3b539873de202fd"
+      }
+    },
+    "perfect-docs": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/in-progress/perfect-docs",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "SKILL.md": "77d954d095ec75db277ed4e5e90e619ec5951c4be85ab2acb063dc0406a8f2e2",
+        "agents/openai.yaml": "74ca8cbf9638d07d8b88be028fb5e9435695402f24f6322d58a6fb3e7cb46221",
+        "examples.md": "97da1794bd3fec31850570c818d5500849f2597ca2ca1aa61d811176b09d2e68",
+        "guides.md": "e54d633cd0ff3121b221390e6000cd77f1d80eb315756a9c090cb55189ccc58c",
+        "learn.md": "608a30158ee2fc69342f02939f277eec9cce53f6e4faf9e1dc72e06be76050c7",
+        "links.md": "8832881e1bb4819351c9da37ba530c68a9b9f83649b5982cc1ac664a0bd6ea5f",
+        "reference.md": "4b9521bc1ba3d82b004b6949eb1d95ce889c3044a50a8e8b74f93db2efae20ee",
+        "style.md": "097f7f6b31f9593465f97ee313f9e602846a2e76f35db790b981c4d117fae472"
       }
     },
     "pptx": {
@@ -165,6 +229,126 @@
         "scripts/office/validators/redlining.py": "f9c4455adc32b3890d5203d6c25d868d98d7e970bbad76b686f502950737599a",
         "scripts/slide_text.py": "0deab09d4ae494411ee893f9c69fffc19fe264a6053990a2f066334c0d88d422",
         "scripts/thumbnail.py": "94ef83a84346aa2d63913de0d42bb2fe902ccdc17bfac6130096ca758381793c"
+      }
+    },
+    "prototype": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/engineering/prototype",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "LOGIC.md": "f61c7d249e786a79ef289018901c348271e1798dd0b0bc5607b5c6f4d4a01ab9",
+        "SKILL.md": "04a5df3294f0af9d45607555c356cb80853ae13c6e93cfa5eb7eb8f8e22aff7a",
+        "UI.md": "723211e878acbc7b6ff09755263f3295cde724ba902ff0064da41eed51d45ad3",
+        "agents/openai.yaml": "5af65e43ab41a350436697b81e27b7f848d36782043b73c322bb2c9fa9cc55dc"
+      }
+    },
+    "research": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/engineering/research",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "SKILL.md": "1f629e18ab899412683bc6a1c4efb4339999e27c2fdac328f26ee10a8c031d33",
+        "agents/openai.yaml": "9b4c470d63221c1f68f22df70b83e2f12401b317babe0d1b7b5f24a974474d0d"
+      }
+    },
+    "retro": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/engineering/retro",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "SKILL.md": "627dbb53d8d985bac9c0b13013e0f343ae975edd8ab0a213f6a18c649f2ff0e1",
+        "agents/openai.yaml": "cb6fb9d7e6b4be5975f41f6def1dd00a1255bad5d9b02696b124c924a8b8745c"
+      }
+    },
+    "scaffold-exercises": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/misc/scaffold-exercises",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "SKILL.md": "75f5c9d771606fb9762f16522efc954df11c324f87148d8ff069bce166257de9",
+        "agents/openai.yaml": "525b33913340bea7947ad2de17f2a7c5fb94be543345fe80ae753b9a44ba601d"
+      }
+    },
+    "software-factory": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/in-progress/software-factory",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "EXAMPLE-TASKS.md": "31c73748cd47b040fb11737f47634bba63b32cc6680000a9b22b6bc898155e49",
+        "GIT-HOSTS.md": "f6b453cd0b1601c329dcfbffcb4added077683a4b777c819530ff0a940b1147f",
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "OBSERVABILITY-PLATFORMS.md": "c3bd68e1bd105ccdda407a7aa909807131a20117bbf510d1ad0cfefffa25cb4c",
+        "RUNNERS.md": "85aacfb9acac67948c1659562d60b52c2a13936faddd24de26c9094b35ff70e7",
+        "SKILL.md": "567326e926d5bab0548aad11effaa6aef3d4dfa1ed385af22413628f49a48285",
+        "TICKET-TRACKERS.md": "4b68a198d6c1a6d47f9ad7eb1f02cc3e60778a2b1610f8b2ac23f72230d575b2"
+      }
+    },
+    "wait-what": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/productivity/wait-what",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "SKILL.md": "d961bb37defd975c539427edb8f450cdbccdcdd552e213c1ece46676a7970905",
+        "agents/openai.yaml": "b41faadf741d51e4ea184148b2d1854d93f947aaf754c7844f70a00f04194999"
+      }
+    },
+    "wizard": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/engineering/wizard",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "SKILL.md": "bdf31d48211ea559878f95a4f344aeabf8d85897488ba564382bab0b000daac1",
+        "agents/openai.yaml": "98f44d682d58e262f160dc59a8befc365e0aa65820dd0261864af26aa8e59d83",
+        "template.sh": "50acbae873cab02ded55e61be817275b83fad4e7f562b2aea49719fe2920dd64"
+      }
+    },
+    "writing-for-agents": {
+      "source": "https://github.com/mattpocock/skills",
+      "path": "skills/productivity/writing-for-agents",
+      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "license": {
+        "local": "LICENSE.txt",
+        "upstream": "LICENSE"
+      },
+      "files": {
+        "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "SKILL-MECHANICS.md": "c768e6307c7c10728c401c213f2c4ba71c542127eeb7ad2956aabd15a0fa0059",
+        "SKILL.md": "551adca942227b44192edba88acd4e8db911f0121ce58ad16944ccf6a896a74a",
+        "agents/openai.yaml": "eacb24b2a618cfb81dacb0416f4fdd75ddf3a8060f8ddb99aae1b1e301907e4b"
       }
     },
     "xlsx": {

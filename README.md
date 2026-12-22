@@ -2,14 +2,39 @@
 
 Facet 随包分发的内置 pi skill。Facet 以子模块把本仓库挂在 `plugins/skills`，server 构建时整份拷进 `dist-server/skills`，会话启动时经 `additionalSkillPaths` 注入，不写入 pi 的 agent 目录；用户装的同名 skill 优先。
 
-| skill | 来源 | 处理对象 | 外部命令与依赖 |
-| :--- | :--- | :--- | :--- |
-| `docx` | [`anthropics/skills`](https://github.com/anthropics/skills)（Apache 2.0） | `.docx`、`.dotx`、`.doc`、`.odt` | npm `docx`；Python `defusedxml`、`lxml`；`pandoc`、`soffice`、`pdftoppm` |
-| `pdf` | 同上 | PDF（含可填表单） | Python `pypdf`、`pdfplumber`、`reportlab`、`pypdfium2`；`pdftoppm`、`qpdf` |
-| `pptx` | 同上 | `.pptx`、`.potx`、`.ppt`、`.odp` | npm `pptxgenjs`；Python `python-pptx`、`Pillow`、`defusedxml`、`lxml`；`soffice`、`pdftoppm` |
-| `xlsx` | 同上 | `.xlsx`、`.xlsm`、`.xltx`、`.csv`、`.tsv`、`.ods` | Python `openpyxl`、`pandas`、`markitdown`；`soffice` |
-| `grilling` | [`mattpocock/skills`](https://github.com/mattpocock/skills)（MIT） | 计划、决策与想法（纯提示词） | — |
+## 文档类
 
-四个文档类 skill 相对上游删去了指向 Claude 自家 Docs 连接器与 artifact 类型的段落，依赖说明改成缺什么装什么，校验步骤补了缺 `soffice` / `pdftoppm` 时的降级说明，并补上 ODF 格式的输入输出规则。
+来源 [`anthropics/skills`](https://github.com/anthropics/skills)（Apache License 2.0）。
 
-每个 skill 目录里只有 `SKILL.md`、许可原文与技能自带脚本。更新上游、合并改写、收录新 skill 的流程见 [AGENTS.md](./AGENTS.md)。
+| skill | 处理对象 | 外部命令与依赖 |
+| :--- | :--- | :--- |
+| `docx` | `.docx`、`.dotx`、`.doc`、`.odt` | npm `docx`；Python `defusedxml`、`lxml`；`pandoc`、`soffice`、`pdftoppm` |
+| `pdf` | PDF（含可填表单） | Python `pypdf`、`pdfplumber`、`reportlab`、`pypdfium2`；`pdftoppm`、`qpdf` |
+| `pptx` | `.pptx`、`.potx`、`.ppt`、`.odp` | npm `pptxgenjs`；Python `python-pptx`、`Pillow`、`defusedxml`、`lxml`；`soffice`、`pdftoppm` |
+| `xlsx` | `.xlsx`、`.xlsm`、`.xltx`、`.csv`、`.tsv`、`.ods` | Python `openpyxl`、`pandas`、`markitdown`；`soffice` |
+
+这四个相对上游删去了指向 Claude 自家 Docs 连接器与 artifact 类型的段落，依赖说明改成缺什么装什么，校验步骤补了缺 `soffice` / `pdftoppm` 时的降级说明，并补上 ODF 格式的输入输出规则。
+
+## 工程与协作
+
+来源 [`mattpocock/skills`](https://github.com/mattpocock/skills)（MIT License），均为上游原件。
+
+| skill | 用途 | 触发 |
+| :--- | :--- | :--- |
+| `grilling` | 按设计树分轮追问计划、决策与想法，事实自己查，决策交给用户 | 模型可调 |
+| `code-review` | 从指定基点起沿标准与规格两轴并行评审改动 | 模型可调 |
+| `codebase-design` | 深模块（deep module）的设计词汇与加深模块的方案 | 模型可调 |
+| `prototype` | 一次性原型，验证状态模型、逻辑或界面观感 | 模型可调 |
+| `research` | 查一手来源，把结论写成仓库里的 Markdown | 模型可调 |
+| `retro` | 对一段编码会话做回顾 | 仅手动 |
+| `handoff` | 把当前会话压成交接文档，供下一个 agent 接手 | 仅手动 |
+| `software-factory` | 设计软件工厂时共用的任务与外部服务词汇 | 仅手动 |
+| `perfect-docs` | 文档站的目标形态：组织、归属、示例与交叉链接 | 模型可调 |
+| `writing-for-agents` | 写给 agent 读的文档（skill、`AGENTS.md`、指针文档）的写法 | 模型可调 |
+| `wait-what` | 上一条没讲清时换一种说法重讲 | 仅手动 |
+| `wizard` | 生成交互式 bash 向导，带人做人才能做的步骤 | 模型可调 |
+| `scaffold-exercises` | 生成带章节、题目、解答与讲解的练习目录 | 模型可调 |
+
+部分 skill 内部会调用同仓库的其他 skill，例如 `retro` 调 `writing-for-agents`，`handoff` 会在文档里列出建议的 skill。
+
+每个 skill 目录里是 `SKILL.md`、上游许可原文与技能自带的模板与脚本。更新上游、合并改写、收录新 skill 的流程见 [AGENTS.md](./AGENTS.md)。
