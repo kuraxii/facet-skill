@@ -25,7 +25,7 @@
  *
  * 清单里的哈希始终是「上游文件在该 ref 下的内容哈希」，本地改写不改清单。
  */
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -99,6 +99,31 @@ function git(args, cwd, encoding = "utf8") {
 }
 
 /**
+ * 异步跑 git，只给网络克隆用：同步的 execFileSync 会卡住事件循环，
+ * 让并发的 npm 下载没法跟着一起跑。
+ * @param {string[]} args
+ * @param {string} cwd
+ * @returns {Promise<string>}
+ */
+function gitAsync(args, cwd) {
+	return new Promise((resolve, reject) => {
+		execFile(
+			"git",
+			args,
+			{ cwd, timeout: GIT_TIMEOUT_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
+			(error, stdout, stderr) => {
+				if (error) {
+					error.stderr = stderr;
+					reject(error);
+				} else {
+					resolve(String(stdout));
+				}
+			},
+		);
+	});
+}
+
+/**
  * 上游 git 仓库的整份克隆壳：拉全部提交与文件，读到本地就一次网络请求搞定。
  * 只按提交 sha 浅取会取不到旧提交（GitHub 不让），人工合并要对比 ref 与最新提交，所以拉全历史；
  * 也不能加 `--filter=blob:none`：那样每个 `git show` 都要单独向 GitHub 取一次 blob，
@@ -119,9 +144,9 @@ class Upstream {
 	}
 
 	/** 克隆上游并记下默认分支当前提交。 */
-	open() {
+	async open() {
 		try {
-			git(["clone", "-q", "--no-checkout", this.url, this.dir], root);
+			await gitAsync(["clone", "-q", "--no-checkout", this.url, this.dir], root);
 			this.head = git(["rev-parse", "HEAD"], this.dir).trim();
 		} catch (error) {
 			this.error = firstLine(error);
@@ -625,6 +650,10 @@ async function syncAll(manifest, cache, check) {
 	const rows = [];
 	let manifestChanged = false;
 	let sourceIndex = 0;
+
+	// 各个上游互不相干，先把它们并发取回来，省得克隆与下载串行排队
+	const sources = [...new Set(Object.values(manifest.skills).map((entry) => entry.source))];
+	await Promise.all(sources.map((source, index) => upstreamFor(cache, source, index)));
 
 	for (const name of Object.keys(manifest.skills).sort()) {
 		const entry = manifest.skills[name];
