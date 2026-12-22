@@ -5,15 +5,13 @@
 ## 目录
 
 ```text
-docx/  pdf/  pptx/  xlsx/
+docx/  pdf/  pptx/  xlsx/  grilling/
   SKILL.md        入口，frontmatter 写 name 与 description
-  LICENSE.txt     上游许可原文（Apache License 2.0）
-  scripts/        技能自带脚本、OOXML 校验用的 XSD 与模板
+  LICENSE.txt     上游许可原文
+  scripts/        文档类 skill 自带的脚本、OOXML 校验用的 XSD 与模板
 ```
 
-## 四个 skill
-
-来源均为 [`anthropics/skills`](https://github.com/anthropics/skills)（Apache License 2.0）。
+## 五个 skill
 
 | skill | 处理对象 | 外部命令与依赖 |
 | :--- | :--- | :--- |
@@ -21,6 +19,9 @@ docx/  pdf/  pptx/  xlsx/
 | `pdf` | PDF（含可填表单） | Python `pypdf`、`pdfplumber`、`reportlab`、`pypdfium2`；`pdftoppm`、`qpdf` |
 | `pptx` | `.pptx`、`.potx`、`.ppt`、`.odp` | npm `pptxgenjs`；Python `python-pptx`、`Pillow`、`defusedxml`、`lxml`；`soffice`、`pdftoppm` |
 | `xlsx` | `.xlsx`、`.xlsm`、`.xltx`、`.csv`、`.tsv`、`.ods` | Python `openpyxl`、`pandas`、`markitdown`；`soffice` |
+| `grilling` | 计划、决策与想法（纯提示词，无脚本与外部依赖） | — |
+
+`docx` / `pdf` / `pptx` / `xlsx` 来源为 [`anthropics/skills`](https://github.com/anthropics/skills)（Apache License 2.0）；`grilling` 来源为 [`mattpocock/skills`](https://github.com/mattpocock/skills) 的 `skills/productivity/grilling`（MIT）。
 
 LibreOffice 原生格式经 `scripts/office/soffice.py` 转换后走同一条流程：`.odt` / `.odp` / `.ods` 先转成对应的 OOXML 再处理，用户要 ODF 交付时在最后一步转出去。`soffice` 由这个包装脚本按临时用户配置目录启动，机器上没有 LibreOffice 时渲染核对那一步跳过。
 
