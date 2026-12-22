@@ -23,6 +23,9 @@
  *                                                  人工合并完改写后，把 ref 推到上游当前提交
  *   node scripts/update-skills.mjs --diff <名字>   打印上游自 ref 以来的改动，供人工合并
  *
+ * `source` 写 `local` 时表示本仓库原创、没有上游，同步与 `--check` 都归类为「本地维护」直接跳过，
+ * `--accept` 与 `--diff` 对它报错。
+ *
  * 清单里的哈希始终是「上游文件在该 ref 下的内容哈希」，本地改写不改清单。
  */
 import { execFile, execFileSync } from "node:child_process";
@@ -62,6 +65,10 @@ function writeManifest(manifest) {
 	const skills = {};
 	for (const name of Object.keys(manifest.skills).sort()) {
 		const entry = manifest.skills[name];
+		if (entry.source === "local") {
+			skills[name] = { source: "local" };
+			continue;
+		}
 		const files = {};
 		for (const file of Object.keys(entry.files ?? {}).sort()) {
 			files[file] = entry.files[file];
@@ -599,6 +606,9 @@ async function acceptSkill(manifest, cache, options) {
 	const name = options.accept;
 	const entry = manifest.skills[name];
 	if (!entry) throw new Error(`清单里没有 ${name}`);
+	if (entry.source === "local") {
+		throw new Error(`${name} 是本仓库原创 skill，没有上游可对齐`);
+	}
 	if (entry.source.startsWith("npm:")) {
 		throw new Error(`${name} 来自 npm 包，同步时按版本整体替换，不用 --accept`);
 	}
@@ -627,6 +637,9 @@ async function showDiff(manifest, cache, options) {
 	const name = options.diff;
 	const entry = manifest.skills[name];
 	if (!entry) throw new Error(`清单里没有 ${name}`);
+	if (entry.source === "local") {
+		throw new Error(`${name} 是本仓库原创 skill，没有上游可对比`);
+	}
 	if (entry.source.startsWith("npm:")) {
 		throw new Error(`${name} 来自 npm 包，同步时按版本整体替换，不用 --diff`);
 	}
@@ -651,12 +664,22 @@ async function syncAll(manifest, cache, check) {
 	let manifestChanged = false;
 	let sourceIndex = 0;
 
-	// 各个上游互不相干，先把它们并发取回来，省得克隆与下载串行排队
-	const sources = [...new Set(Object.values(manifest.skills).map((entry) => entry.source))];
+	// 各个上游互不相干，先把它们并发取回来，省得克隆与下载串行排队；本地原创条目没有上游，跳过拉取
+	const sources = [
+		...new Set(
+			Object.values(manifest.skills)
+				.map((entry) => entry.source)
+				.filter((source) => source !== "local"),
+		),
+	];
 	await Promise.all(sources.map((source, index) => upstreamFor(cache, source, index)));
 
 	for (const name of Object.keys(manifest.skills).sort()) {
 		const entry = manifest.skills[name];
+		if (entry.source === "local") {
+			rows.push({ name, status: "本地维护", detail: "本仓库原创，不同步上游" });
+			continue;
+		}
 		const upstream = await upstreamFor(cache, entry.source, sourceIndex++);
 		if (upstream.error) {
 			rows.push({ name, status: "获取失败", detail: `拉取 ${entry.source} 失败：${upstream.error}` });
@@ -736,7 +759,7 @@ async function syncAll(manifest, cache, check) {
 	}
 	if (manifestChanged) writeManifest(manifest);
 
-	const order = ["已更新", "可更新", "无更新", "不能自动更新", "获取失败"];
+	const order = ["已更新", "可更新", "无更新", "本地维护", "不能自动更新", "获取失败"];
 	const width = Math.max(...rows.map((row) => [...row.name].length), 4);
 	for (const status of order) {
 		const group = rows.filter((row) => row.status === status);

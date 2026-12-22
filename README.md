@@ -2,6 +2,14 @@
 
 Facet 随包分发的内置 pi skill。Facet 以子模块把本仓库挂在 `plugins/skills`，server 构建时整份拷进 `dist-server/skills`，会话启动时经 `additionalSkillPaths` 注入，不写入 pi 的 agent 目录；用户装的同名 skill 优先。
 
+## Facet 指南
+
+来源：本仓库原创（`sources.json` 中标为 `local`）。
+
+| skill | 用途 | 触发 |
+| :--- | :--- | :--- |
+| `facet` | Facet 能力参考、界面操作与排障、内置工具与 23 个内置 skill 组合工作流指南 | 模型可调 |
+
 ## 文档类
 
 来源 [`anthropics/skills`](https://github.com/anthropics/skills)（Apache License 2.0）。

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓库是 Facet 随包分发的内置 skill，以子模块挂在 Facet 的 `plugins/skills`。目录里每个 skill 都抄自外部仓库，`sources.json` 记着它来自哪儿、对齐到哪个上游提交，`scripts/update-skills.mjs` 按清单把本地与上游对齐。
+本仓库是 Facet 随包分发的内置 skill，以子模块挂在 Facet 的 `plugins/skills`。除了本仓库原创的本地维护 skill（`source` 为 `"local"`）外，其余 skill 均抄自外部仓库，`sources.json` 记着它来自哪儿、对齐到哪个上游提交，`scripts/update-skills.mjs` 按清单把本地与上游对齐。
 
 ## 工作流
 
@@ -21,6 +21,7 @@
 | 已更新 | 本地是上游原件，已覆盖为上游最新版 | 提交 |
 | 可更新 | 本地是上游原件，上游有新提交（只在 `--check` 里出现） | 去掉 `--check` 再跑一次 |
 | 无更新 | 上游停在同一提交，或上游推进了但该 skill 没变 | 无需动作 |
+| 本地维护 | 本仓库原创 skill（`source: "local"`），没有上游 | 无需同步，`--check` 直接放行 |
 | 不能自动更新 | 本地相对上游有改写，上游又有新提交 | 按工作流第 3 步人工合并 |
 | 获取失败 | 克隆或读取上游仓库失败 | 查网络与上游地址后重跑，不覆盖本地文件 |
 
@@ -32,6 +33,10 @@
 - 本地文件集合与哈希都等于清单时，脚本才敢整目录覆盖；本地多出来的文件、改过的内容都算改写，上游一动就转人工合并。
 - 从其他项目抄内容时保留上游许可原文（`LICENSE.txt`），并保证 `sources.json` 里记着来源仓库与路径。
 - 脚本只依赖 Node 内置模块与 `git`，临时克隆放在仓库内 `.tmp/`，跑完自动删除。
+
+## 本地维护的原创 skill
+
+`sources.json` 中 `source` 写 `"local"` 的条目（如 `facet`）表示本仓库原创、没有上游来源：不写 `path` / `ref` / `files`；`update-skills.mjs` 在默认同步与 `--check` 时跳过拉取并归类为「本地维护」直接放行，`--accept` 与 `--diff` 对它报错。它们仍然留在 `sources.json` 里，统一纳入 Facet 的单测与打包校验。
 
 ## npm 包形态的上游
 

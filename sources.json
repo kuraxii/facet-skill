@@ -130,6 +130,9 @@
         "agents/openai.yaml": "f6bf2aa996c6e6f53fdd0708e18a0d16a56aed8322cca59fedbe3c0d2c75f06b"
       }
     },
+    "facet": {
+      "source": "local"
+    },
     "grill-with-docs": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/grill-with-docs",
