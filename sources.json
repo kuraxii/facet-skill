@@ -4,7 +4,7 @@
     "code-review": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/code-review",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -18,7 +18,7 @@
     "codebase-design": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/codebase-design",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -34,7 +34,7 @@
     "diagnosing-bugs": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/diagnosing-bugs",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -49,7 +49,7 @@
     "docx": {
       "source": "https://github.com/anthropics/skills",
       "path": "skills/docx",
-      "ref": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "ref": "719bc4d770751e89b8937629f83a2f87bcdef070",
       "files": {
         "LICENSE.txt": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
         "SKILL.md": "895d5aa6c4cd98e4aed4c995d846f056f3549086e79bcd6617afea6014f82288",
@@ -117,7 +117,7 @@
     "domain-modeling": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/domain-modeling",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -126,7 +126,7 @@
         "ADR-FORMAT.md": "76f8be226ec34c6dbc298f6cdecade75f012b30001ff13cf0ca3a620761656b4",
         "GLOSSARY-FORMAT.md": "479bb4d9cae0ef5cca8fa23ffb5ed5b1b93b41490878315551ceb0c727146cb6",
         "LICENSE.txt": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
-        "SKILL.md": "d0ad21ef16c6d77ef309b24916c4a0fa38f54fed61b9ec07d31e6f26ac967092",
+        "SKILL.md": "52fa37ac49e192742ebb8b58fae5cc32d06f6a634b02ea6ea546afbd704778a3",
         "agents/openai.yaml": "f6bf2aa996c6e6f53fdd0708e18a0d16a56aed8322cca59fedbe3c0d2c75f06b"
       }
     },
@@ -136,7 +136,7 @@
     "grill-with-docs": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/grill-with-docs",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -150,7 +150,7 @@
     "grilling": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/productivity/grilling",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -164,7 +164,7 @@
     "handoff": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/productivity/handoff",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -178,7 +178,7 @@
     "improve-codebase-architecture": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/improve-codebase-architecture",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -206,7 +206,7 @@
     "pdf": {
       "source": "https://github.com/anthropics/skills",
       "path": "skills/pdf",
-      "ref": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "ref": "719bc4d770751e89b8937629f83a2f87bcdef070",
       "files": {
         "FORMS.md": "d5df5757e23634cd8a1a37e092af6c3b3b63afb3fd3ce86337fce9017cc3ee9f",
         "LICENSE.txt": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
@@ -225,7 +225,7 @@
     "perfect-docs": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/in-progress/perfect-docs",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -245,7 +245,7 @@
     "pptx": {
       "source": "https://github.com/anthropics/skills",
       "path": "skills/pptx",
-      "ref": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "ref": "719bc4d770751e89b8937629f83a2f87bcdef070",
       "files": {
         "LICENSE.txt": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
         "SKILL.md": "598c981d93f2173b251f86a4bc94e9fb4e4f5ddaa314ba2dd4eca24b7a07808e",
@@ -310,7 +310,7 @@
     "prototype": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/prototype",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -326,7 +326,7 @@
     "research": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/research",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -340,7 +340,7 @@
     "retro": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/retro",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -354,7 +354,7 @@
     "scaffold-exercises": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/misc/scaffold-exercises",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -368,7 +368,7 @@
     "software-factory": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/in-progress/software-factory",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -386,7 +386,7 @@
     "tdd": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/tdd",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -402,7 +402,7 @@
     "wait-what": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/productivity/wait-what",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -416,7 +416,7 @@
     "wizard": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/engineering/wizard",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -431,7 +431,7 @@
     "writing-for-agents": {
       "source": "https://github.com/mattpocock/skills",
       "path": "skills/productivity/writing-for-agents",
-      "ref": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "ref": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280",
       "license": {
         "local": "LICENSE.txt",
         "upstream": "LICENSE"
@@ -446,7 +446,7 @@
     "xlsx": {
       "source": "https://github.com/anthropics/skills",
       "path": "skills/xlsx",
-      "ref": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "ref": "719bc4d770751e89b8937629f83a2f87bcdef070",
       "files": {
         "LICENSE.txt": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
         "SKILL.md": "f32b1c2b5d5d31e02964df110d6489613d9345f86830c118cfe24159d8448ce6",
